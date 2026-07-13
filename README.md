@@ -8,8 +8,33 @@ Your question goes to Claude, which decides which local **tools** to call — fu
 15 years of my text messages, my location history, my Oura Ring health data — and answers with
 specifics: dates, names, quotes, numbers.
 
+## Why this exists
+
+More than a decade of my life is sitting in data I technically "have" but can't actually use.
+Fifteen years of text messages across three phones and two carriers. Tens of thousands of photos,
+most of them geotagged. Years of sleep and activity data from a ring on my finger. Every one of
+those systems can *store* my history — none of them can *answer a question about it*.
+
+The questions I actually have are small and constant:
+
+- **"What's Alex's address again?"** — I never saved it to Contacts, but Alex texted it to me
+  once in 2019. It's in there. Before this project, "in there" meant scrolling for ten minutes
+  and giving up.
+- **"When's Mom's birthday dinner?"** — planned over a text thread three weeks ago, buried under
+  everything since.
+- **"What was that restaurant we went to in Austin?"** — someone texted the name, or I took a
+  geotagged photo out front. Either way the answer exists; I just couldn't reach it.
+- **"Where was I the weekend of March 10, 2019?"** — my photos and location history know
+  exactly, down to the hour.
+
+Search built into Messages or Photos assumes you remember a keyword. I usually remember the
+*shape* of the memory — roughly when, roughly who, roughly what — and that's exactly what an
+LLM with tools is good at turning into a real query. So the answer to "make my own history
+searchable" turned out to be: consolidate everything into local databases, and put an agent in
+front of them.
+
 **About the builder:** I'm a sales professional, not a software engineer. I built this with AI
-coding tools (Claude) to solve a real problem — my own history was scattered across a decade of
+pair-programming tools to solve a real problem — my own history was scattered across a decade of
 phone backups, exports, and apps, and nothing could answer a simple question about it. This repo
 is part of my portfolio: it shows how far a motivated non-programmer can get by pairing domain
 thinking with modern AI tooling.
@@ -66,6 +91,11 @@ This project exists to query deeply personal data — so the repo is built to **
 *Illustrative examples with fictional data — no real names, messages, or locations appear in this
 repository.*
 
+> **Q:** What's Alex's address? I never saved it.
+>
+> **A:** Alex texted it to you on 2019-08-11: "we're at 412 Maple Ct now, come by whenever" —
+> that's the most recent address Alex has sent.
+
 > **Q:** When did Jordan mention the cabin trip?
 >
 > **A:** Jordan first brought up the cabin trip on 2021-06-14 ("we should do the cabin thing again
@@ -81,6 +111,29 @@ repository.*
 >
 > **A:** You averaged 7h 12m across the last 7 nights (efficiency 91%), about 20 minutes above
 > your 90-day average. Best night was Tuesday (8h 05m); Friday was the outlier at 5h 40m.
+
+## The fun side
+
+Once your history lives in queryable databases, it stops being just a lookup service and becomes
+raw material. Some of what this architecture makes possible — each one is just another file in
+`tools/` (or a script over the same data):
+
+- **A map of everywhere I've been.** Every geotagged photo is a timestamped coordinate. Plot all
+  of them and you get a personal travel map built from evidence, not memory — including the trips
+  you'd half-forgotten you took.
+- **Where I've spent my time, year by year.** Cluster the location history by year and city:
+  which places dominated each era of my life, when a move actually *happened* (versus when the
+  lease said it did), which year I traveled the most.
+- **Texting-pattern stats.** `text_stats.py` already answers "who did I text most in 2015?" —
+  the same data supports friendship timelines (who entered and faded from my life, by message
+  volume per year), busiest texting hours, average reply times, and how all of that shifted
+  across a decade.
+- **Cross-source questions.** The interesting queries combine sources: "how do I sleep after
+  nights I'm out past 11?" (location + Oura), or "show me a photo from the day Jordan and I
+  planned the cabin trip" (texts + photos).
+
+None of this requires touching the agent — the data is already there, and a new question is a
+new tool file.
 
 ## Setup
 
