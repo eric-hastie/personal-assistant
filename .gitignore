@@ -1,0 +1,93 @@
+# =============================================================================
+# DEFAULT-DENY .gitignore
+#
+# This repo sits on top of an EXTREMELY sensitive local data set (a complete
+# personal text-message archive, location history, and health data). So instead
+# of listing what to exclude, we exclude EVERYTHING at the root ("/*") and then
+# explicitly allowlist only the code and docs that are safe to publish.
+#
+# Anything not explicitly re-included below can never be committed — including
+# new files added later by accident.
+#
+# NOTE: gitignore does not support inline comments — every comment must be on
+# its own line, or it becomes part of the pattern.
+# =============================================================================
+
+# ---- 1. Deny everything at the repository root ------------------------------
+/*
+
+# ---- 2. Allowlist: docs & project metadata ----------------------------------
+!/.gitignore
+!/README.md
+!/requirements.txt
+
+# ---- 3. Allowlist: application code (root-level) ----------------------------
+# agent.py = generic Claude tool-loop; app.py = Flask web server / JSON API;
+# mcp_server.py = MCP server.
+# deploy.sh / update.sh are deliberately NOT allowlisted: they hardcode the
+# home-server host (Tailscale IP + login) — ops scripts, no portfolio value.
+!/agent.py
+!/app.py
+!/mcp_server.py
+
+# ---- 4. Allowlist: code directories ------------------------------------------
+# tools/  = every assistant capability (one file = one tool)
+# ingest/ = data-ingestion scripts (they READ private sources; the scripts
+#           themselves contain no data)
+# web/    = the chat UI (static HTML/JS, no data)
+!/tools/
+!/ingest/
+!/web/
+
+# config/ is allowed ONLY for the template — the real .env and OAuth token
+# files that live next to it stay excluded by the /config/* line.
+!/config/
+/config/*
+!/config/.env.example
+
+# =============================================================================
+# 5. Hard-deny patterns (apply at ANY depth, even inside allowlisted dirs).
+#    Belt-and-suspenders: even if the rules above are loosened later, these
+#    still block the dangerous stuff.
+# =============================================================================
+
+# --- Secrets -------------------------------------------------------------------
+# .env holds the real Anthropic API key + Oura client id/secret.
+# oura_token.json holds Oura OAuth refresh/access tokens + client secret.
+# mcp_token.txt is the bearer token for the remote MCP endpoint.
+.env
+*.env
+!.env.example
+oura_token.json
+mcp_token.txt
+*.pem
+*.key
+
+# --- Personal data (the entire point of this project stays LOCAL) ---------------
+# data/    = all_texts.sqlite (~209MB: every text message ever sent/received),
+#            oura.sqlite (health), photo_locations.sqlite, location-history.json
+# sources/ = RAW message exports (SMS XML backups, Google Voice, Hangouts JSON)
+#            and personal photos — never publishable
+data/
+sources/
+*.sqlite
+*.sqlite-*
+*.db
+*.xml
+location-history.json
+
+# --- Logs (sync.log leaks message counts, timestamps, and host IPs) -------------
+*.log
+
+# --- Local automation (launchd job: absolute home paths, ops-only) ---------------
+*.plist
+
+# --- Python / environment junk ---------------------------------------------------
+venv/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# --- macOS noise -------------------------------------------------------------------
+.DS_Store
