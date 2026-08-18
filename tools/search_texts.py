@@ -71,7 +71,11 @@ def run(args):
         clauses = ["m.contact like ?"]
         params.append(f"%{contact}%")
         for n10 in last10:
+            # match the thread as well as the sender: on a SENT message the counterparty lives in
+            # chat_id, so matching address alone would return only the other person's half.
             clauses.append("m.address like ?")
+            params.append(f"%{n10}")
+            clauses.append("m.chat_id like ?")
             params.append(f"%{n10}")
         sql += " and (" + " or ".join(clauses) + ")"
     if args.get("after"):
@@ -100,10 +104,23 @@ def run(args):
                 "than the subject)."
             ),
         }
-    return {
+    sent_n = sum(1 for r in rows if r[1] == "sent")
+    out = {
         "count": len(rows),
+        "returned_sent": sent_n,
+        "returned_received": len(rows) - sent_n,
         "messages": [
             {"date": d[:10], "who": ("Me" if dr == "sent" else (c or "?")), "text": (b or "")[:240]}
             for d, dr, c, b, s in rows
         ],
     }
+    # A thread that comes back entirely one-way is the signature of a broken join, not a quiet
+    # friend. Say so in the result rather than letting half a conversation read as the whole one.
+    if len(rows) >= 20 and (sent_n == 0 or sent_n == len(rows)):
+        missing = "sent (Eric's own)" if sent_n == 0 else "received"
+        out["warning"] = (
+            f"All {len(rows)} matches are one direction; no {missing} messages came back. "
+            "If this is a normal two-way thread, the archive may be mis-attributing messages: "
+            "run ingest/verify_archive.py before relying on this result."
+        )
+    return out

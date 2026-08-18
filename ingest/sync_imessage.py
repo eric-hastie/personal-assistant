@@ -34,6 +34,8 @@ def decode_ab(blob):
             length, start = int.from_bytes(s[1:3], "little"), 3
         elif f == 0x82:
             length, start = int.from_bytes(s[1:5], "little"), 5
+        elif f == 0x83:
+            length, start = int.from_bytes(s[1:9], "little"), 9
         else:
             length, start = f, 1
         return s[start:start + length].decode("utf-8", "replace")
@@ -42,8 +44,11 @@ def decode_ab(blob):
 
 
 def last10(a):
-    d = re.sub(r"\D", "", a or "")
-    return d[-10:] if len(d) >= 10 else (a or "").lower()
+    a = a or ""
+    if a.startswith("chat"):  # group-chat id, not a phone number
+        return a.lower()
+    d = re.sub(r"\D", "", a)
+    return d[-10:] if len(d) >= 10 else a.lower()
 
 
 def main():
@@ -84,16 +89,22 @@ def main():
                 shutil.copy(CHAT + ext, TMP + ext)
     src = sqlite3.connect(TMP)
     wm_apple_ns = (watermark / 1000 - APPLE) * 1e9 if watermark else 0
+    # handle_id is 0 on every sent message before 2026, so the counterparty for a sent
+    # message has to come from the chat it belongs to, not from message.handle_id.
+    # Received keeps the handle (in a group chat that is the actual sender).
     rows = src.execute(
-        "select m.date, m.is_from_me, h.id, m.text, m.attributedBody "
-        "from message m left join handle h on m.handle_id=h.ROWID "
-        "where m.date > ? order by m.date",
+        "select m.date, m.is_from_me, h.id, c.chat_identifier, c.style, m.text, m.attributedBody "
+        "from message m "
+        "left join handle h on m.handle_id=h.ROWID "
+        "left join chat_message_join cmj on cmj.message_id=m.ROWID "
+        "left join chat c on c.ROWID=cmj.chat_id "
+        "where m.date > ? group by m.ROWID order by m.date",
         (wm_apple_ns,),
     ).fetchall()
     src.close()
 
     added = 0
-    for date, is_me, hid, text, ab in rows:
+    for date, is_me, hid, chat_id, style, text, ab in rows:
         if date is None:
             continue
         ts = date / 1e9 + APPLE if date > 1e11 else date + APPLE
@@ -105,15 +116,18 @@ def main():
             continue
         body = body.strip()
         direction = "sent" if is_me == 1 else "received"
-        key = (ts_ms // 1000, direction, last10(hid), body[:200])
+        addr = (chat_id or hid) if is_me == 1 else (hid or chat_id)
+        addr = addr or ""
+        key = (ts_ms // 1000, direction, last10(addr), body[:200])
         if key in existing:
             continue
         existing.add(key)
         dt = datetime.datetime.fromtimestamp(ts_ms / 1000)
         cur = con.execute(
-            "insert into messages(ts_ms,date_iso,year,direction,contact,address,body,source,service) "
-            "values (?,?,?,?,?,?,?,?,?)",
-            (ts_ms, dt.strftime("%Y-%m-%d %H:%M:%S"), dt.year, direction, name(hid), hid or "", body, "imessage", "iMessage"),
+            "insert into messages(ts_ms,date_iso,year,direction,contact,address,body,source,service,chat_id,is_group) "
+            "values (?,?,?,?,?,?,?,?,?,?,?)",
+            (ts_ms, dt.strftime("%Y-%m-%d %H:%M:%S"), dt.year, direction, name(addr), addr, body, "imessage", "iMessage",
+             chat_id or "", 1 if style == 43 else 0),
         )
         con.execute("insert into msg_fts(rowid, body) values (?, ?)", (cur.lastrowid, body))
         added += 1
@@ -121,9 +135,13 @@ def main():
     con.commit()
     mx = con.execute("select max(date_iso) from messages").fetchone()[0]
     con.close()
-    for f in (TMP, TMP + "-wal", TMP + "-shm"):
-        if os.path.exists(f):
-            os.remove(f)
+    # If the caller staged chat.db for us (update.sh does, to use its Full Disk Access grant),
+    # leave it in place: verify_archive.py reconciles against it right after this, and the
+    # caller removes it. Only clean up the copy we made ourselves.
+    if not prestaged:
+        for f in (TMP, TMP + "-wal", TMP + "-shm"):
+            if os.path.exists(f):
+                os.remove(f)
     print(f"synced {added} new iMessages. DB now current to {mx}")
 
 
